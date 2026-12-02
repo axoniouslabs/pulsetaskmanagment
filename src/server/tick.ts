@@ -13,6 +13,7 @@ import { purgeOld } from "./retention";
 import { makeBackup } from "./backup";
 
 const ROLLUP_EVERY_MIN = 15;
+const TICK_CONCURRENCY = 4;
 
 /** One engine pass for one organisation: lock, load, decide, save, then push. */
 export async function tickOrg(orgId: string, now = new Date()) {
@@ -63,20 +64,24 @@ export async function tickOrg(orgId: string, now = new Date()) {
 export async function tickAll(now = new Date()) {
   const orgs = await db.select({ id: schema.organizations.id, status: schema.organizations.status, trialEndsAt: schema.organizations.trialEndsAt }).from(schema.organizations);
   const results: Record<string, { notifications: number } | { error: string } | { paused: string }> = {};
+  const queue: string[] = [];
   for (const o of orgs) {
-    // no reminders for a paused company
     // no reminders for a paused company, or one whose trial is over
     const state = accessOf(o);
-    if (state === "paused" || state === "trial_ended") {
-      results[o.id] = { paused: state };
-      continue;
-    }
-    try {
-      results[o.id] = await tickOrg(o.id, now);
-    } catch (e) {
-      console.error("tick failed", o.id, e);
-      results[o.id] = { error: e instanceof Error ? e.message : String(e) };
-    }
+    if (state === "paused" || state === "trial_ended") results[o.id] = { paused: state };
+    else queue.push(o.id);
   }
+  // a few companies at a time, so one big company doesn't hold up the rest
+  const run = async () => {
+    for (let id = queue.shift(); id; id = queue.shift()) {
+      try {
+        results[id] = await tickOrg(id, now);
+      } catch (e) {
+        console.error("tick failed", id, e);
+        results[id] = { error: e instanceof Error ? e.message : String(e) };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(TICK_CONCURRENCY, queue.length) }, run));
   return results;
 }
