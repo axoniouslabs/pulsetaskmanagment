@@ -282,6 +282,8 @@ function DraggableCard({ task, showAssignee }: { task: Task; showAssignee: boole
 
 function CardBody({ task, showAssignee, lifted }: { task: Task; showAssignee: boolean; lifted?: boolean }) {
   const assignee = useApp((s) => s.people.find((p) => p.id === task.assigneeId));
+  // who gave the work, unless they gave it to themselves
+  const assigner = useApp((s) => (task.createdById !== task.assigneeId ? s.people.find((p) => p.id === task.createdById) : undefined));
   const heat = heatOf(task);
   const done = task.status === "approved" || task.status === "cancelled";
   return (
@@ -297,6 +299,7 @@ function CardBody({ task, showAssignee, lifted }: { task: Task; showAssignee: bo
         {showAssignee && assignee && <Avatar person={assignee} size="xs" tip />}
         <Due task={task} className="text-[12px]" />
         <PriorityTag priority={task.priority} hideNormal />
+        {assigner && <span className="text-[12px] text-faint">by {assigner.name.split(" ")[0]}</span>}
       </div>
     </div>
   );

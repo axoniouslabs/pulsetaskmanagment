@@ -33,6 +33,8 @@ export function TaskRow({
 }) {
   const openTask = useApp((s) => s.openTask);
   const assignee = useApp((s) => s.people.find((p) => p.id === task.assigneeId));
+  // who gave the work, unless they gave it to themselves
+  const assigner = useApp((s) => (task.createdById !== task.assigneeId ? s.people.find((p) => p.id === task.createdById) : undefined));
   const heat = heatOf(task);
   const doneSubs = task.subtasks.filter((s) => s.done).length;
   const pinned = useApp((s) => !!s.viewer && !!s.prefs[s.viewer.personId]?.[`pin:${task.id}`]);
@@ -102,6 +104,7 @@ export function TaskRow({
                 )}
               </span>
             )}
+            {assigner && <span className="text-[12.5px] text-faint">by {assigner.name.split(" ")[0]}</span>}
             {heat > 0 && (
               <span className="sm:hidden">
                 <HeatBadge level={heat} compact />

@@ -39,12 +39,14 @@ export function scopePeople(s: Pick<AppState, "people" | "teams" | "departments"
   const people = s.people.filter((p) => p.active !== false);
   if (role === "owner") return people;
   if (role === "employee") return people.filter((p) => p.id === meId);
+  // an employee in no team has no lead to watch their work, so every manager does
+  const teamless = (p: Person) => p.role === "employee" && (!p.teamId || !s.teams.some((t) => t.id === p.teamId));
   const headOf = s.departments.find((d) => d.headId === meId);
   const depTeams = headOf ? s.teams.filter((t) => t.departmentId === headOf.id).map((t) => t.id) : [];
-  if (headOf) return people.filter((p) => p.departmentId === headOf.id || p.secondaryTeamIds?.some((id) => depTeams.includes(id)));
+  if (headOf) return people.filter((p) => p.departmentId === headOf.id || p.secondaryTeamIds?.some((id) => depTeams.includes(id)) || teamless(p));
   const leads = s.teams.filter((t) => t.leadId === meId).map((t) => t.id);
   // secondary members of a team are in its lead's view too
-  return people.filter((p) => leads.includes(p.teamId) || p.secondaryTeamIds?.some((id) => leads.includes(id)) || p.id === meId);
+  return people.filter((p) => leads.includes(p.teamId) || p.secondaryTeamIds?.some((id) => leads.includes(id)) || p.id === meId || teamless(p));
 }
 
 /** offered to a team or group I belong to, and nobody has claimed it yet */

@@ -484,6 +484,25 @@ export function applyCommand(world: World, cmd: Command, ctx: Ctx): World {
       }
       if (deps.length) log("created", `Waits for: ${deps.map((d) => `"${w.tasks.find((x) => x.id === d)?.title}"`).join(", ")}`, t.id);
       if (!input.draft) for (const wid of t.watcherIds) if (wid !== routedFrom) note(wid, "assigned", `${first(me)} added you as a watcher`, `${t.title}, assigned to ${first(assigneeId)}`, t.id);
+      // the other side hears about new work for an employee: the owner's assignments reach the employee's
+      // manager (every manager if they're in no team), and a manager's assignments reach the owner
+      const worker = w.people.find((p) => p.id === assigneeId);
+      if (!input.draft && !claim && assigneeId !== me && worker?.role === "employee") {
+        const inTeam = !!worker.teamId && w.teams.some((tm) => tm.id === worker.teamId);
+        const managerOfWorker = leadOf(w, assigneeId) ?? headOf(w, assigneeId);
+        const others =
+          actorRole === "owner"
+            ? !inTeam
+              ? w.people.filter((p) => p.role === "manager" && p.active !== false).map((p) => p.id)
+              : managerOfWorker
+                ? [managerOfWorker]
+                : []
+            : actorRole === "manager"
+              ? [ownerOf(w)].filter((id): id is string => !!id)
+              : [];
+        const told = new Set([assigneeId, ...t.watcherIds, ...(routedFrom ? [routedFrom] : [])]);
+        for (const id of others) if (!told.has(id)) note(id, "assigned", `${first(me)} assigned ${first(assigneeId)} a task`, `${t.title}, ${fmt(t.dueAt, "EEE h:mm a")}`, t.id);
+      }
       if (t.reviewerId !== me && t.reviewerId !== defaultReviewer) log("created", `${first(t.reviewerId)} reviews this work`, t.id);
       break;
     }
